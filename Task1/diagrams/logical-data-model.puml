@@ -1,0 +1,139 @@
+@startuml logical-data-model
+title FinUnion + RetailBank — Логическая модель данных (To-Be, уровень сущностей)
+
+hide circle
+skinparam linetype ortho
+
+entity "Клиент" as client {
+  * client_id : единый ID (MDM)
+  --
+  fu_crm_id : ID в FU CRM
+  rb_crm_id : ID в RB CRM
+  ФИО / Наименование
+  ИНН
+  Паспорт / ОГРН
+  Дата рождения
+  Телефон, e-mail
+  Сегмент
+}
+
+entity "Договор" as agreement {
+  * agreement_id
+  --
+  client_id <<FK>>
+  product_id <<FK>>
+  Тип договора
+  Номер, дата, статус
+  Срок действия
+}
+
+entity "Продукт" as product {
+  * product_id
+  --
+  Код продукта
+  Название, категория
+  Тарифы и условия
+  Статус
+}
+
+entity "Счёт" as account {
+  * account_id
+  --
+  agreement_id <<FK>>
+  Номер счёта
+  Валюта
+  Тип счёта
+  Статус, остаток
+}
+
+entity "Карта" as card {
+  * card_id
+  --
+  account_id <<FK>>
+  Маскированный номер (PAN)
+  Срок действия
+  Статус
+}
+
+entity "Кредит" as loan {
+  * loan_id
+  --
+  agreement_id <<FK>>
+  account_id <<FK>> (ссудный счёт)
+  Сумма выдачи
+  Остаток долга
+  График платежей
+  Просрочка
+}
+
+entity "Бизнес-событие" as event {
+  * event_id
+  --
+  account_id <<FK>>
+  card_id <<FK>> (опц.)
+  loan_id <<FK>> (опц.)
+  Тип события
+  Дата/время
+  Сумма, валюта
+  Канал, статус
+}
+
+entity "Бухгалтерская проводка" as posting {
+  * posting_id
+  --
+  event_id <<FK>>
+  Счёт дебета
+  Счёт кредита
+  Сумма, валюта
+  Дата проводки
+}
+
+entity "Обращение клиента" as request {
+  * request_id
+  --
+  client_id <<FK>>
+  agreement_id <<FK>> (опц.)
+  Тип, тема, канал
+  Статус, даты
+  Текст обращения
+}
+
+entity "Документ клиента" as doc {
+  * document_id
+  --
+  client_id <<FK>>
+  agreement_id <<FK>> (опц.)
+  request_id <<FK>> (опц.)
+  Тип документа
+  Ссылка на файл
+  Статус верификации
+}
+
+' --- Связи ---
+client   ||--o{ agreement : "заключает"
+product  ||--o{ agreement : "оформляется по"
+agreement ||--o{ account  : "открывает"
+account  ||--o{ card      : "привязана к"
+agreement ||--o| loan     : "кредитный договор"
+loan     ||--|| account   : "ссудный счёт"
+account  ||--o{ event     : "операции по счёту"
+card     ||--o{ event     : "операции по карте"
+event    ||--o{ posting   : "порождает"
+client   ||--o{ request   : "создаёт"
+agreement |o--o{ request  : "относится к"
+client   ||--o{ doc       : "владеет"
+agreement |o--o{ doc      : "приложен к"
+request  |o--o{ doc       : "приложен к"
+
+note bottom of client
+  Единый client_id формируется в MDM;
+  fu_crm_id / rb_crm_id — ключи
+  кросс-справочника (задание 2)
+end note
+
+note right of event
+  Объединяет «транзакцию» и «платёж»
+  из стартового списка кейса
+end note
+
+@enduml
