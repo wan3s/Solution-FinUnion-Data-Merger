@@ -1,0 +1,97 @@
+@startuml target-architecture
+title Целевая архитектура данных FinUnion (To-Be, 12 месяцев)
+
+skinparam linetype polyline
+top to bottom direction
+
+actor "Клиент" as Client
+actor "Сотрудник" as Employee
+actor "Аналитик" as Analyst
+actor "Регулятор" as Regulator
+
+rectangle "Операционный слой (OLTP)" {
+  component "FU CRM" as CRM
+  component "FU Core Banking" as Core
+  component "FU Cards\n(PCI-контур)" as Cards
+  component "FU Loans" as Loans
+  component "ECM / Объектное\nхранилище (документы)" as ECM
+}
+
+rectangle "Мастер-данные" #lightyellow {
+  component "MDM Customer Hub\n(золотая запись клиента)" as MDM
+  component "MDM НСИ\n(продукты, справочники)" as NSI
+}
+
+rectangle "Интеграционный слой" #lightyellow {
+  component "Integration Layer\n(ESB / API Gateway)\nсинхронный + асинхронный обмен" as IL
+  queue "Kafka\n(событийные потоки)" as Kafka
+}
+
+rectangle "Аналитическая платформа" {
+  database "DWH (PostgreSQL)\nрегламентированная отчётность,\nвитрины (звезда)" as DWH
+  database "Data Lakehouse\n(S3 + Apache Iceberg)\nистория, события, ML" as LH
+  component "Trino\n(федеративный SQL)" as Trino
+  component "BI\n(дашборды)" as BI
+}
+
+rectangle "Управление данными" #lightcyan {
+  component "Airflow\n(оркестрация batch)" as Airflow
+  component "DataHub\n(каталог, lineage, владельцы)" as DataHub
+  component "Data Quality\n(правила и метрики)" as DQ
+}
+
+' --- Операционные взаимодействия ---
+Client --> CRM
+Employee --> CRM
+CRM <--> IL
+Core <--> IL
+Cards <--> IL
+Loans <--> IL
+IL <--> MDM : клиент:\nCreate/Update/единый ID
+NSI --> IL : справочники\nво все системы
+CRM --> ECM : документы
+
+' --- Событийные потоки ---
+Core --> Kafka : события платежей
+Cards --> Kafka : карточные события\n(без PAN)
+Loans --> Kafka : кредитные события
+Kafka --> LH : streaming в raw-слой
+Kafka --> MDM : события изменения клиента
+
+' --- Batch/ELT ---
+Core --> DWH : batch: счета, договоры,\nпроводки (ночь)
+MDM --> DWH : золотые записи\n(dim_customer)
+NSI --> DWH : продукты,\nклассификаторы
+LH --> DWH : агрегаты (ELT)
+
+' --- Доступ к данным ---
+DWH --> BI : витрины
+Trino --> LH
+Trino --> DWH
+Analyst --> BI
+Analyst --> Trino : ad-hoc SQL
+DWH --> Regulator : регуляторная\nотчётность
+
+' --- Управление ---
+Airflow ..> DWH : оркестрация P1, P4, P5
+Airflow ..> LH : batch-джобы
+DQ ..> DWH
+DQ ..> LH
+DWH ..> DataHub : lineage
+LH ..> DataHub : lineage
+MDM ..> DataHub : метаданные
+
+note right of LH
+  Слои Lakehouse:
+  raw -> cleansed -> data products
+  (Payments & Card Transactions и др.)
+end note
+
+note bottom of DWH
+  Правило: в DWH — то, за что банк
+  отвечает перед регулятором;
+  в Lakehouse — то, из чего банк
+  извлекает пользу анализом
+end note
+
+@enduml
