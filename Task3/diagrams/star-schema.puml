@@ -1,0 +1,88 @@
+@startuml star-schema
+title Аналитическая модель «звезда» — анализ операций
+
+hide circle
+skinparam linetype ortho
+
+entity "fact_transactions" as fact #lightyellow {
+  * transaction_sk
+  --
+  customer_sk <<FK>>
+  account_sk <<FK>>
+  product_sk <<FK>>
+  operation_type_sk <<FK>>
+  channel_sk <<FK>>
+  branch_sk <<FK>>
+  date_sk <<FK>>
+  --
+  amount : сумма
+  currency : валюта
+  ts : дата/время операции
+  source_txn_id : номер в источнике (DD)
+  source_system : FU/RB
+}
+
+entity "dim_customer" as dc {
+  * customer_sk
+  --
+  client_id (единый, из MDM)
+  Тип (ФЛ/ЮЛ), сегмент
+  SCD2: valid_from / valid_to
+}
+
+entity "dim_account" as da {
+  * account_sk
+  --
+  Номер (маск.), тип, валюта
+  Банк-источник (FU/RB)
+}
+
+entity "dim_product" as dp {
+  * product_sk
+  --
+  Код (единый каталог MDM)
+  Исходные коды FU/RB
+  Категория
+}
+
+entity "dim_operation_type" as dot {
+  * operation_type_sk
+  --
+  Единый классификатор
+  Маппинг кодов FU/RB
+}
+
+entity "dim_channel" as dch {
+  * channel_sk
+  --
+  Офис / мобайл / веб /
+  банкомат / POS
+}
+
+entity "dim_branch" as db {
+  * branch_sk
+  --
+  Отделение, регион
+}
+
+entity "dim_date" as dd {
+  * date_sk
+  --
+  День, месяц, квартал
+  Рабочий/выходной
+}
+
+dc  ||--o{ fact
+da  ||--o{ fact
+dp  ||--o{ fact
+dot ||--o{ fact
+dch ||--o{ fact
+db  ||--o{ fact
+dd  ||--o{ fact
+
+note bottom of dc
+  Наполняется ТОЛЬКО из MDM —
+  вся отчётность по единому client_id
+end note
+
+@enduml
